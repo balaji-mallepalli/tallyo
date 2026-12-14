@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tallyo
 
-## Getting Started
+**Drop receipts into Claude. Get an approved expense report.**
 
-First, run the development server:
+Live: https://tallyo-five.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Tallyo is an expense-report app that runs on the customer's own Claude, with no AI inside it.
+Claude reads the receipts (photos, PDFs, text) and sends the expenses to Tallyo over MCP. Tallyo stores them, checks them against the company's expense policy, lets the employee edit them, and gets them approved by a manager through a shareable link that needs no account.
+
+## How it works
+
+```
+Employee ──► Claude ──(MCP tools)──► Tallyo ──► Manager approval link
+            reads receipts           stores, checks policy,
+            (customer's own plan)    edits, approvals, CSV
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Claude does:** reading receipts, pulling out vendor / date / amount / category.
+- **Tallyo does:** storage, inline editing, policy flags (over limit, duplicates, missing info, weekend, future or old dates), submit → approve / send back, CSV export.
+- **No AI keys anywhere in this codebase.**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## MCP tools
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Tool | What it does |
+| --- | --- |
+| `add_expenses` | Add one or more expenses to a report by id or title (creates the report if needed) |
+| `create_report` | Create an empty report |
+| `list_reports` / `get_report` | Read reports, lines, totals, policy flags and approval status |
+| `update_expense` / `delete_expense` | Edit lines in a draft or sent-back report |
+| `submit_report` | Submit for approval and return the manager's link |
+| `get_policy` | Categories and per-category limits |
 
-## Learn More
+Each user has a personal connector URL (`/api/mcp/<token>`), shown under **Connect Claude & policy** in the app.
 
-To learn more about Next.js, take a look at the following resources:
+### Connect to Claude
+1. Log in to Tallyo → **Connect Claude & policy** → copy your connector URL.
+2. claude.ai → **Settings → Connectors → Add custom connector** → paste the URL.
+3. In a new chat: *"Add these receipts to a new Tallyo report called 'Client trip'."*
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Stack
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Next.js 16 (App Router, server actions) · Neon Postgres + Drizzle ORM · `mcp-handler` (MCP Streamable HTTP) · Tailwind CSS v4 · deployed on Vercel.
 
-## Deploy on Vercel
+## Run locally
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm install
+# .env.local needs DATABASE_URL (Postgres) and SESSION_SECRET (32+ random chars)
+npm run db:push   # create tables
+npm run seed      # demo account + sample report
+npm run dev
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Code map: `src/mcp/tools.ts` (MCP tools), `src/lib/reports.ts` (data access shared by web and MCP), `src/lib/policy.ts` (policy rules), `src/app/api/mcp/[token]/route.ts` (MCP endpoint).
